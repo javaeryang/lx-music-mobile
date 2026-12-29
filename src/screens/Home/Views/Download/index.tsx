@@ -7,7 +7,7 @@ import Header from './Header'
 import List from './List'
 import { type OfflineRow } from './ListItem'
 import MultipleModeBar from './MultipleModeBar'
-import { handlePlay, handleRemove, handleRemoveMulti } from './listAction'
+import { handlePlay, handlePlayLater, handleRemove, handleRemoveMulti } from './listAction'
 
 /**
  * 下载中的排在最前（它们最新），其后是已下载的。
@@ -91,19 +91,39 @@ export default () => {
     setSelectedIds(isAll ? new Set(downloadedRows.map(r => r.musicInfo.id)) : new Set())
   }, [downloadedRows])
 
+  const selectedList = useMemo(() => {
+    return downloadedRows.filter(r => selectedIds.has(r.musicInfo.id)).map(r => r.musicInfo)
+  }, [downloadedRows, selectedIds])
+
+  const handlePlayLaterSelected = useCallback(() => {
+    handlePlayLater(selectedList)
+    exitSelectMode()
+  }, [selectedList, exitSelectMode])
+
   const handleRemoveSelected = useCallback(() => {
-    const list = downloadedRows.filter(r => selectedIds.has(r.musicInfo.id)).map(r => r.musicInfo)
-    void handleRemoveMulti(list).then(exitSelectMode)
-  }, [downloadedRows, selectedIds, exitSelectMode])
+    void handleRemoveMulti(selectedList).then(isRemoved => {
+      if (isRemoved) exitSelectMode()
+    })
+  }, [selectedList, exitSelectMode])
 
   const handleEnterSelectMode = useCallback(() => {
     setIsMultiSelectMode(true)
     setSelectedIds(new Set())
   }, [])
 
+  const handleEnterSelectAll = useCallback(() => {
+    setIsMultiSelectMode(true)
+    handleSelectAll(true)
+  }, [handleSelectAll])
+
   return (
     <View style={styles.container}>
-      <Header stats={stats} isMultiSelectMode={isMultiSelectMode} onEnterSelectMode={handleEnterSelectMode} />
+      <Header
+        stats={stats}
+        isMultiSelectMode={isMultiSelectMode}
+        onEnterSelectMode={handleEnterSelectMode}
+        onSelectAll={handleEnterSelectAll}
+      />
       <List
         list={rows}
         selectedIds={selectedIds}
@@ -119,6 +139,7 @@ export default () => {
                 selectedCount={selectedIds.size}
                 isSelectAll={isSelectAll}
                 onSelectAll={handleSelectAll}
+                onPlayLater={handlePlayLaterSelected}
                 onRemove={handleRemoveSelected}
                 onExit={exitSelectMode}
               />

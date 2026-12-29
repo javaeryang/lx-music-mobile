@@ -9,10 +9,11 @@ import { scaleSizeH } from '@/utils/pixelRatio'
 
 export const HEADER_HEIGHT = scaleSizeH(38)
 
-export default ({ stats, isMultiSelectMode, onEnterSelectMode }: {
+export default ({ stats, isMultiSelectMode, onEnterSelectMode, onSelectAll }: {
   stats: LX.Offline.Stats
   isMultiSelectMode: boolean
   onEnterSelectMode: () => void
+  onSelectAll: () => void
 }) => {
   const t = useI18n()
   const theme = useTheme()
@@ -25,9 +26,14 @@ export default ({ stats, isMultiSelectMode, onEnterSelectMode }: {
       {
         stats.count && !isMultiSelectMode
           ? (
-              <TouchableOpacity onPress={onEnterSelectMode} style={styles.btn} accessibilityRole="button">
-                <Text size={13} color={theme['c-button-font']}>{t('list_select_all')}</Text>
-              </TouchableOpacity>
+              <View style={styles.btns}>
+                <TouchableOpacity onPress={onEnterSelectMode} style={styles.btn} accessibilityRole="button">
+                  <Text size={13} color={theme['c-button-font']}>{t('download_select')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={onSelectAll} style={styles.btn} accessibilityRole="button">
+                  <Text size={13} color={theme['c-button-font']}>{t('list_select_all')}</Text>
+                </TouchableOpacity>
+              </View>
             )
           : null
       }
@@ -43,6 +49,10 @@ const styles = createStyle({
     paddingLeft: 15,
     paddingRight: 5,
     borderBottomWidth: BorderWidths.normal,
+  },
+  btns: {
+    flexDirection: 'row',
+    height: '100%',
   },
   btn: {
     paddingLeft: 12,

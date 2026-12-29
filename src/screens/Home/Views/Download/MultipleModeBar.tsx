@@ -8,10 +8,11 @@ import { scaleSizeH } from '@/utils/pixelRatio'
 
 export const MULTI_SELECT_BAR_HEIGHT = scaleSizeH(40)
 
-export default ({ selectedCount, isSelectAll, onSelectAll, onRemove, onExit }: {
+export default ({ selectedCount, isSelectAll, onSelectAll, onPlayLater, onRemove, onExit }: {
   selectedCount: number
   isSelectAll: boolean
   onSelectAll: (isAll: boolean) => void
+  onPlayLater: () => void
   onRemove: () => void
   onExit: () => void
 }) => {
@@ -28,9 +29,12 @@ export default ({ selectedCount, isSelectAll, onSelectAll, onRemove, onExit }: {
       <TouchableOpacity onPress={() => { onSelectAll(!isSelectAll) }} style={styles.btn}>
         <Text color={theme['c-button-font']}>{t(isSelectAll ? 'list_select_unall' : 'list_select_all')}</Text>
       </TouchableOpacity>
+      <TouchableOpacity onPress={onPlayLater} style={styles.btn} disabled={!selectedCount}>
+        <Text color={selectedCount ? theme['c-button-font'] : theme['c-font-label']}>{t('play_later')}</Text>
+      </TouchableOpacity>
       <TouchableOpacity onPress={onRemove} style={styles.btn} disabled={!selectedCount}>
         <Text color={selectedCount ? theme['c-primary'] : theme['c-font-label']}>
-          {selectedCount ? `${t('delete')} (${selectedCount})` : t('delete')}
+          {selectedCount ? `${t('download_delete')} (${selectedCount})` : t('download_delete')}
         </Text>
       </TouchableOpacity>
       <TouchableOpacity onPress={onExit} style={styles.btn}>

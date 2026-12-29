@@ -104,17 +104,6 @@ export const getOfflineLyricInfo = async(id: string): Promise<LX.Player.LyricInf
   return buildLyricInfo(parseLyric(content))
 }
 
-export const removeOffline = async(id: string) => {
-  const info = action.getOfflineItem(id)
-  action.removeOfflineItem(id)
-  persist()
-  if (!info) return
-  await Promise.all([
-    unlink(getAudioPath(id, info.ext)).catch(() => {}),
-    info.hasLyric ? unlink(getLyricPath(id)).catch(() => {}) : Promise.resolve(),
-  ])
-}
-
 export const removeOfflineMulti = async(ids: string[]) => {
   const infos = ids.map(id => ({ id, info: action.getOfflineItem(id) }))
   action.removeOfflineItems(ids)

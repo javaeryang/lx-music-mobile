@@ -77,7 +77,7 @@ export default memo(({ item, index, isSelected, isMultiSelectMode, onPress, onLo
             onPress={() => { onRemove(item) }}
             style={styles.removeButton}
             accessibilityRole="button"
-            accessibilityLabel={t('delete')}
+            accessibilityLabel={t('download_delete')}
           >
             <Icon name="remove" style={{ color: theme['c-350'] }} size={13} />
           </TouchableOpacity>

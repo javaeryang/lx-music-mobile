@@ -198,3 +198,44 @@ test('startup restores saved offline queue position without loading ordinary lis
   assert.deepEqual(calls, [['download', 1]])
   assert.equal(globals.lx.restorePlayInfo, saved)
 })
+
+const createDownloadActions = ({ confirm = true, playingId = null } = {}) => {
+  const calls = []
+  const state = { playMusicInfo: { musicInfo: playingId ? song(playingId) : null }, tempPlayList: [] }
+  const actions = load('src/screens/Home/Views/Download/listAction.ts', {
+    '@/config/constant': constants,
+    '@/core/player/player': { playListById() {}, resetRandomNextMusicInfo() {}, playNext: async() => { calls.push('playNext') } },
+    '@/core/player/playInfo': { updatePlayIndex: () => { calls.push('updatePlayIndex') } },
+    '@/core/player/tempPlayList': {
+      addTempPlayList: list => state.tempPlayList.push(...list),
+      removeTempPlayList: index => state.tempPlayList.splice(index, 1),
+    },
+    '@/core/offline': { removeOfflineMulti: async ids => { calls.push(`remove:${[...ids].join()}`) } },
+    '@/store/player/state': { default: state },
+    '@/utils/tools': { confirmDialog: async() => confirm },
+  }, { i18n: { t: key => key } })
+  return { actions, state, calls }
+}
+
+test('downloaded songs are queued for play later as offline-only', () => {
+  const { actions, state } = createDownloadActions()
+  actions.handlePlayLater([song('a'), song('b')])
+  assert.deepEqual(state.tempPlayList.map(m => [m.listId, m.musicInfo.id]), [['download', 'a'], ['download', 'b']])
+})
+
+test('deleting downloads drops queued copies and removes songs before skipping the playing one', async() => {
+  const { actions, state, calls } = createDownloadActions({ playingId: 'a' })
+  actions.handlePlayLater(['a', 'b', 'c'].map(song))
+  state.tempPlayList.push({ listId: '', musicInfo: song('a') })
+  assert.equal(await actions.handleRemoveMulti([song('a'), song('b')]), true)
+  assert.deepEqual(state.tempPlayList.map(m => [m.listId, m.musicInfo.id]), [['download', 'c'], ['', 'a']])
+  assert.deepEqual(calls, ['remove:a,b', 'updatePlayIndex', 'playNext'])
+})
+
+test('cancelling the delete confirmation changes nothing', async() => {
+  const { actions, state, calls } = createDownloadActions({ confirm: false, playingId: 'a' })
+  actions.handlePlayLater([song('a')])
+  assert.equal(await actions.handleRemoveMulti([song('a')]), false)
+  assert.equal(state.tempPlayList.length, 1)
+  assert.deepEqual(calls, [])
+})

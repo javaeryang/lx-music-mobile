@@ -1,6 +1,8 @@
 import { LIST_IDS } from '@/config/constant'
-import { playListById, playNext } from '@/core/player/player'
-import { removeOffline, removeOfflineMulti } from '@/core/offline'
+import { playListById, playNext, resetRandomNextMusicInfo } from '@/core/player/player'
+import { updatePlayIndex } from '@/core/player/playInfo'
+import { addTempPlayList, removeTempPlayList } from '@/core/player/tempPlayList'
+import { removeOfflineMulti } from '@/core/offline'
 import playerState from '@/store/player/state'
 import { confirmDialog } from '@/utils/tools'
 
@@ -8,33 +10,55 @@ export const handlePlay = (musicInfo: LX.Music.MusicInfoOnline) => {
   void playListById(LIST_IDS.DOWNLOAD, musicInfo.id)
 }
 
+/** 带上 DOWNLOAD 列表 id，轮到播放时只读本地文件 */
+export const handlePlayLater = (list: LX.Music.MusicInfoOnline[]) => {
+  if (!list.length) return
+  addTempPlayList(list.map(musicInfo => ({ listId: LIST_IDS.DOWNLOAD, musicInfo })))
+}
+
+/** 稍后播放里的离线歌曲只能读本地文件，文件删除后需一并移出 */
+const removeFromTempPlayList = (ids: Set<string>) => {
+  for (let i = playerState.tempPlayList.length - 1; i > -1; i--) {
+    const { listId, musicInfo } = playerState.tempPlayList[i]
+    if (listId == LIST_IDS.DOWNLOAD && ids.has(musicInfo.id)) removeTempPlayList(i)
+  }
+}
+
 /**
- * 正在播放的歌被删掉后播放器会握着一个不存在的文件，先跳走再删
+ * 删除音频与歌词文件。
+ * 索引在 removeOfflineMulti 内同步移除，之后再切歌，避免切到同一批被删除的歌曲
  */
-const skipIfPlaying = async(ids: Set<string>) => {
+const removeMusics = async(ids: string[]) => {
+  const idSet = new Set(ids)
   const playingId = playerState.playMusicInfo.musicInfo?.id
-  if (!playingId || !ids.has(playingId)) return
-  await playNext()
+  removeFromTempPlayList(idSet)
+  const removePromise = removeOfflineMulti(ids)
+  if (playingId && idSet.has(playingId)) {
+    // offline_changed 是异步派发的，切歌前需先手动同步播放位置，否则会多跳一首
+    resetRandomNextMusicInfo()
+    updatePlayIndex()
+    await playNext()
+  }
+  await removePromise
 }
 
 export const handleRemove = async(musicInfo: LX.Music.MusicInfoOnline) => {
   const confirm = await confirmDialog({
     message: global.i18n.t('download_remove_tip', { name: musicInfo.name }),
-    confirmButtonText: global.i18n.t('delete'),
+    confirmButtonText: global.i18n.t('download_delete'),
   })
   if (!confirm) return
-  await skipIfPlaying(new Set([musicInfo.id]))
-  await removeOffline(musicInfo.id)
+  await removeMusics([musicInfo.id])
 }
 
+/** @returns 是否已删除，取消时为 false */
 export const handleRemoveMulti = async(list: LX.Music.MusicInfoOnline[]) => {
-  if (!list.length) return
+  if (!list.length) return false
   const confirm = await confirmDialog({
     message: global.i18n.t('download_remove_multi_tip', { num: list.length }),
-    confirmButtonText: global.i18n.t('delete'),
+    confirmButtonText: global.i18n.t('download_delete'),
   })
-  if (!confirm) return
-  const ids = list.map(m => m.id)
-  await skipIfPlaying(new Set(ids))
-  await removeOfflineMulti(ids)
+  if (!confirm) return false
+  await removeMusics(list.map(m => m.id))
+  return true
 }
