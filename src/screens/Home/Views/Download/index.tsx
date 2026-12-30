@@ -8,7 +8,7 @@ import Header from './Header'
 import List from './List'
 import { type OfflineRow } from './ListItem'
 import MultipleModeBar from './MultipleModeBar'
-import { handlePlay, handlePlayLater, handleRemove, handleRemoveMulti } from './listAction'
+import { handlePlay, handlePlayLater, handleRemove, handleRemoveMulti, handleRemoveTask } from './listAction'
 
 /**
  * 下载中的排在最前（它们最新），其后是已下载的。
@@ -83,7 +83,8 @@ export default () => {
   }, [isMultiSelectMode])
 
   const handleItemRemove = useCallback((item: OfflineRow) => {
-    void handleRemove(item.musicInfo)
+    if (item.progress == null) void handleRemove(item.musicInfo)
+    else void handleRemoveTask(item.musicInfo)
   }, [])
 
   const downloadedRows = useMemo(() => rows.filter(r => r.progress == null), [rows])

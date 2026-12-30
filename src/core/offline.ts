@@ -5,8 +5,10 @@ import {
   mkdir,
   moveFile,
   privateStorageDirectoryPath,
+  readDir,
   readFile,
   stat,
+  stopDownload,
   unlink,
   writeFile,
 } from '@/utils/fs'
@@ -33,6 +35,20 @@ const AUDIO_EXTS = ['mp3', 'flac', 'ape', 'wav', 'm4a', 'aac', 'ogg', 'wma']
 
 const getAudioPath = (id: string, ext: string) => `${OFFLINE_DIR}/${id}.${ext}`
 const getLyricPath = (id: string) => `${OFFLINE_DIR}/${id}.lrc`
+
+/** 进行中的下载任务，key 为 musicInfo.id。取消后立即移除，同一首歌可重新下载 */
+interface DownloadJob {
+  isCanceled: boolean
+  jobId: number | null
+}
+const jobs = new Map<string, DownloadJob>()
+
+/** 清理上次退出时未下载完的临时文件 */
+const clearTempFiles = async() => {
+  if (!await existsFile(OFFLINE_DIR)) return
+  const files = await readDir(OFFLINE_DIR) as Array<{ name: string, path: string }>
+  await Promise.all(files.filter(f => f.name.endsWith('.tmp')).map(async f => unlink(f.path).catch(() => {})))
+}
 
 const persist = () => {
   saveOfflineList(state.list).catch((err: any) => { log.error(err) })
@@ -61,6 +77,7 @@ export const init = async() => {
     if (!info?.musicInfo?.id) delete list[id]
   }
   action.setOfflineList(list)
+  await clearTempFiles().catch((err: any) => { log.error(err) })
 }
 
 /** 已下载条目，按下载时间倒序。列表渲染与播放解析共用这一个排序来源 */
@@ -139,46 +156,82 @@ const saveOfflineLyric = async(musicInfo: LX.Music.MusicInfoOnline) => {
   return true
 }
 
+/**
+ * 取消下载并删除任务，临时文件由 downloadMusic 收尾时删除
+ * @returns 任务是否存在，已下载完成时为 false
+ */
+export const cancelDownload = (id: string) => {
+  const job = jobs.get(id)
+  if (!job) return false
+  job.isCanceled = true
+  jobs.delete(id)
+  action.removeTask(id)
+  if (job.jobId != null) stopDownload(job.jobId)
+  return true
+}
+
 export const downloadMusic = async(musicInfo: LX.Music.MusicInfoOnline) => {
   const id = musicInfo.id
   if (action.getStatus(id) != 'none') return
 
+  const job: DownloadJob = { isCanceled: false, jobId: null }
+  const checkCanceled = () => {
+    if (job.isCanceled) throw new Error('download canceled')
+  }
+  jobs.set(id, job)
   action.startTask(id, musicInfo)
   let tempPath = ''
+  let savedPath = ''
   try {
     const resolved = await resolveUrl(musicInfo)
+    checkCanceled()
     if (!resolved) throw new Error('no available url')
 
     const ext = getExt(resolved.url, resolved.quality)
     const targetPath = getAudioPath(id, ext)
-    tempPath = `${targetPath}.tmp`
+    // 每次下载使用独立的临时文件，避免已取消的任务收尾时误删重新下载的文件
+    tempPath = `${targetPath}.${Date.now()}.tmp`
 
     await mkdir(OFFLINE_DIR)
-    await unlink(tempPath).catch(() => {})
+    checkCanceled()
 
     let prevProgress = -1
-    const { promise } = downloadFile(resolved.url, tempPath, {
+    let onInterrupted: () => void
+    const interruptedPromise = new Promise<never>((resolve, reject) => {
+      onInterrupted = () => { reject(new Error('download interrupted')) }
+    })
+    const { jobId, promise } = downloadFile(resolved.url, tempPath, {
       progressDivider: 1,
       // iOS 端仅在注册了 begin 时才会记录状态码，缺少它 progress 永远不会触发
       begin() {},
+      // iOS 端下载中断且可续传时只触发 resumable，不处理的话 promise 永远不会结束
+      resumable() { onInterrupted() },
       progress({ contentLength, bytesWritten }) {
         // 服务器未返回文件大小时为 -1，无法计算百分比
-        if (contentLength <= 0) return
+        if (job.isCanceled || contentLength <= 0) return
         const progress = Math.min(99, Math.floor(bytesWritten / contentLength * 100))
         if (progress == prevProgress) return
         prevProgress = progress
         action.setTaskProgress(id, progress)
       },
     })
-    const { statusCode } = await promise
+    job.jobId = jobId
+    const { statusCode } = await Promise.race([promise, interruptedPromise])
+    checkCanceled()
     if (statusCode != 200) throw new Error(`download failed: ${statusCode}`)
 
+    // iOS 端目标文件已存在时会移动失败
+    await unlink(targetPath).catch(() => {})
     await moveFile(tempPath, targetPath)
     tempPath = ''
+    savedPath = targetPath
+    checkCanceled()
 
     const hasLyric = await saveOfflineLyric(musicInfo).catch(() => false)
     const size = await stat(targetPath).then(info => Number(info.size) || 0).catch(() => 0)
+    checkCanceled()
 
+    jobs.delete(id)
     action.addOfflineItem(id, {
       ext,
       quality: resolved.quality,
@@ -189,9 +242,18 @@ export const downloadMusic = async(musicInfo: LX.Music.MusicInfoOnline) => {
     })
     persist()
   } catch (err: any) {
-    log.error(err)
-    action.removeTask(id)
     if (tempPath) void unlink(tempPath).catch(() => {})
+    if (job.isCanceled) {
+      // 取消时已移动到正式位置的文件也要删除，除非这首歌又被重新下载
+      if (savedPath && action.getStatus(id) == 'none') {
+        void unlink(savedPath).catch(() => {})
+        void unlink(getLyricPath(id)).catch(() => {})
+      }
+      return
+    }
+    log.error(err)
+    jobs.delete(id)
+    action.removeTask(id)
     toast(global.i18n.t('download_failed'))
   }
 }

@@ -46,6 +46,7 @@
   "disagree_tip": "那算了...🙄",
   "dislike": "不喜欢",
   "download": "下载",
+  "download_cancel_tip": "确定要删除正在下载的「{name}」吗？下载任务和已下载的部分会一并删除。",
   "download_delete": "删除",
   "download_failed": "下载失败",
   "download_list_empty": "还没有下载任何歌曲，在搜索、排行榜或歌单里点歌曲右侧的下载按钮即可",

@@ -46,6 +46,7 @@
   "disagree_tip": "Cancelled...",
   "dislike": "Dislike",
   "download": "Download",
+  "download_cancel_tip": "Delete \"{name}\", which is still downloading? The download task and any partial file will be deleted.",
   "download_delete": "Delete",
   "download_failed": "Download failed",
   "download_list_empty": "Nothing downloaded yet. Tap the download icon next to a song in Search, Charts or a playlist.",

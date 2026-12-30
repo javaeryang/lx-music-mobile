@@ -72,7 +72,7 @@ export default memo(({ item, index, isSelected, isMultiSelectMode, onPress, onLo
         }
       </TouchableOpacity>
       {
-        isMultiSelectMode || isDownloading ? null : (
+        isMultiSelectMode ? null : (
           <TouchableOpacity
             onPress={() => { onRemove(item) }}
             style={styles.removeButton}

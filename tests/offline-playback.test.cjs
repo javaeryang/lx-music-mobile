@@ -264,47 +264,130 @@ test('deleting does not skip twice when the list watcher already switched songs'
   assert.ok(!calls.includes('playNext'))
 })
 
-test('song download reports percentage progress, including the iOS begin requirement', async() => {
+const createDownloader = ({ onDownload, getUrl = async() => 'https://example.com/a.mp3', getLyric = async() => null }) => {
   const progress = []
-  const added = []
+  const removed = []
+  const stopped = []
+  const toasts = []
+  const tasks = new Set()
+  const list = {}
+  let jobId = 0
   const noop = async() => {}
-  const { downloadMusic } = load('src/core/offline.ts', {
+  const offline = load('src/core/offline.ts', {
     '@/utils/fs': {
       privateStorageDirectoryPath: '/data',
       extname: () => 'mp3',
       mkdir: noop,
-      unlink: noop,
+      unlink: async path => { removed.push(path) },
       moveFile: noop,
       stat: async() => ({ size: 200 }),
-      downloadFile: (url, path, options) => {
-        // react-native-fs on iOS never emits progress without a begin callback
-        if (options.begin) {
-          for (const [contentLength, bytesWritten] of [[-1, 10], [200, 50], [200, 51], [200, 100], [200, 200]]) {
-            options.progress({ contentLength, bytesWritten })
-          }
-        }
-        return { promise: Promise.resolve({ statusCode: 200 }) }
-      },
+      stopDownload: id => stopped.push(id),
+      downloadFile: (url, path, options) => ({ jobId: ++jobId, promise: onDownload(options, path) }),
     },
-    './music/online': { getMusicUrl: async() => 'https://example.com/a.mp3', getLyricInfo: async() => null },
+    './music/online': { getMusicUrl: getUrl, getLyricInfo: getLyric },
     './music/utils': { TRY_QUALITYS_LIST: [] },
     './music/local': {},
     '@/utils/lrcTools': {},
     '@/utils/data': { saveOfflineList: noop },
     '@/store/offline': {
-      state: { list: {} },
+      state: { list },
       action: {
-        getStatus: () => 'none',
-        startTask() {},
+        getStatus: id => list[id] ? 'downloaded' : tasks.has(id) ? 'downloading' : 'none',
+        startTask: id => tasks.add(id),
         setTaskProgress: (id, value) => progress.push(value),
-        addOfflineItem: id => added.push(id),
-        removeTask: () => assert.fail('download should succeed'),
+        addOfflineItem: (id, info) => { list[id] = info; tasks.delete(id) },
+        removeTask: id => tasks.delete(id),
       },
     },
-    '@/utils/tools': { toast() {} },
-    '@/utils/log': { log: { error(err) { throw err } } },
+    '@/utils/tools': { toast: msg => toasts.push(msg) },
+    '@/utils/log': { log: { error() {} } },
   }, { lx: { qualityList: {} }, i18n: { t: key => key } })
-  await downloadMusic({ ...song('a'), meta: { _qualitys: {} } })
-  assert.deepEqual(progress, [25, 50, 99])
-  assert.deepEqual(added, ['a'])
+  return { ...offline, progress, removed, stopped, toasts, tasks, list }
+}
+const downloadSong = { ...song('a'), meta: { _qualitys: {} } }
+
+test('song download reports percentage progress, including the iOS begin requirement', async() => {
+  const d = createDownloader({
+    onDownload: async options => {
+      // react-native-fs on iOS never emits progress without a begin callback
+      if (options.begin) {
+        for (const [contentLength, bytesWritten] of [[-1, 10], [200, 50], [200, 51], [200, 100], [200, 200]]) {
+          options.progress({ contentLength, bytesWritten })
+        }
+      }
+      return { statusCode: 200 }
+    },
+  })
+  await d.downloadMusic(downloadSong)
+  assert.deepEqual(d.progress, [25, 50, 99])
+  assert.deepEqual(Object.keys(d.list), ['a'])
+  assert.equal(d.cancelDownload('a'), false)
+})
+
+test('an interrupted iOS download fails instead of hanging forever', async() => {
+  const d = createDownloader({
+    onDownload: options => {
+      setImmediate(options.resumable)
+      return new Promise(() => {})
+    },
+  })
+  await d.downloadMusic(downloadSong)
+  assert.equal(d.tasks.size, 0)
+  assert.deepEqual(d.toasts, ['download_failed'])
+})
+
+test('cancelling a stuck transfer stops it, drops the task and deletes the partial file', async() => {
+  let tempPath
+  const d = createDownloader({
+    onDownload: (options, path) => {
+      tempPath = path
+      return new Promise((resolve, reject) => { d.abort = () => reject(new Error('aborted')) })
+    },
+  })
+  const promise = d.downloadMusic(downloadSong)
+  await flush()
+  assert.equal(d.cancelDownload('a'), true)
+  assert.equal(d.tasks.size, 0)
+  assert.deepEqual(d.stopped, [1])
+  d.abort()
+  await promise
+  assert.ok(d.removed.includes(tempPath))
+  assert.deepEqual(d.toasts, [])
+  assert.deepEqual(d.list, {})
+})
+
+test('cancelling while the URL is unresolved never starts the transfer and allows a retry', async() => {
+  const resolvers = []
+  let transfers = 0
+  const d = createDownloader({
+    getUrl: () => new Promise(resolve => resolvers.push(resolve)),
+    onDownload: async() => { transfers++; return { statusCode: 200 } },
+  })
+  const first = d.downloadMusic(downloadSong)
+  d.cancelDownload('a')
+  const second = d.downloadMusic(downloadSong)
+  resolvers[0]('https://example.com/a.mp3')
+  await first
+  assert.equal(transfers, 0)
+  assert.equal(d.tasks.size, 1)
+  resolvers[1]('https://example.com/a.mp3')
+  await second
+  assert.equal(transfers, 1)
+  assert.deepEqual(Object.keys(d.list), ['a'])
+})
+
+test('cancelling while lyrics are saved deletes the finished audio file', async() => {
+  let finishLyric
+  const d = createDownloader({
+    onDownload: async() => ({ statusCode: 200 }),
+    getLyric: () => new Promise(resolve => { finishLyric = resolve }),
+  })
+  const promise = d.downloadMusic(downloadSong)
+  await flush()
+  d.removed.length = 0
+  d.cancelDownload('a')
+  finishLyric(null)
+  await promise
+  assert.deepEqual(d.removed, ['/data/offline/a.mp3', '/data/offline/a.lrc'])
+  assert.deepEqual(d.list, {})
 })

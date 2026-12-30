@@ -2,7 +2,7 @@ import { LIST_IDS } from '@/config/constant'
 import { playListById, playNext, resetRandomNextMusicInfo } from '@/core/player/player'
 import { updatePlayIndex } from '@/core/player/playInfo'
 import { addTempPlayList, removeTempPlayList } from '@/core/player/tempPlayList'
-import { removeOfflineMulti } from '@/core/offline'
+import { cancelDownload, removeOfflineMulti } from '@/core/offline'
 import { getListMusics, removeListMusics } from '@/core/list'
 import listState from '@/store/list/state'
 import playerState from '@/store/player/state'
@@ -52,6 +52,17 @@ const removeMusics = async(ids: string[]) => {
     await playNext()
   }
   await removePromise
+}
+
+/** 删除正在下载的任务及其文件 */
+export const handleRemoveTask = async(musicInfo: LX.Music.MusicInfoOnline) => {
+  const confirm = await confirmDialog({
+    message: global.i18n.t('download_cancel_tip', { name: musicInfo.name }),
+    confirmButtonText: global.i18n.t('download_delete'),
+  })
+  if (!confirm) return
+  // 确认期间可能刚好下载完成，此时删除下载好的文件
+  if (!cancelDownload(musicInfo.id)) await removeOfflineMulti([musicInfo.id])
 }
 
 export const handleRemove = async(musicInfo: LX.Music.MusicInfoOnline) => {
