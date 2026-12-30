@@ -3,6 +3,8 @@ import { playListById, playNext, resetRandomNextMusicInfo } from '@/core/player/
 import { updatePlayIndex } from '@/core/player/playInfo'
 import { addTempPlayList, removeTempPlayList } from '@/core/player/tempPlayList'
 import { removeOfflineMulti } from '@/core/offline'
+import { getListMusics, removeListMusics } from '@/core/list'
+import listState from '@/store/list/state'
 import playerState from '@/store/player/state'
 import { confirmDialog } from '@/utils/tools'
 
@@ -24,15 +26,25 @@ const removeFromTempPlayList = (ids: Set<string>) => {
   }
 }
 
+/** 从所有自建列表移出，不处理试听列表与我的收藏 */
+const removeFromUserLists = async(ids: Set<string>) => {
+  for (const { id: listId } of [...listState.userList]) {
+    const removeIds = (await getListMusics(listId)).filter(m => ids.has(m.id)).map(m => m.id)
+    if (removeIds.length) await removeListMusics(listId, removeIds)
+  }
+}
+
 /**
- * 删除音频与歌词文件。
+ * 删除音频与歌词文件，并从所有自建列表移出。
  * 索引在 removeOfflineMulti 内同步移除，之后再切歌，避免切到同一批被删除的歌曲
  */
 const removeMusics = async(ids: string[]) => {
   const idSet = new Set(ids)
-  const playingId = playerState.playMusicInfo.musicInfo?.id
   removeFromTempPlayList(idSet)
   const removePromise = removeOfflineMulti(ids)
+  await removeFromUserLists(idSet)
+  // 移出列表期间 watchList 可能已经切过歌，需在此时才读取正在播放的歌曲，避免重复切歌
+  const playingId = playerState.playMusicInfo.musicInfo?.id
   if (playingId && idSet.has(playingId)) {
     // offline_changed 是异步派发的，切歌前需先手动同步播放位置，否则会多跳一首
     resetRandomNextMusicInfo()
