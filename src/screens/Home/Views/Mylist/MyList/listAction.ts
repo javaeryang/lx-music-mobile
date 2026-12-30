@@ -1,4 +1,4 @@
-import { addListMusics, getListMusics, removeListMusics, removeUserList, setFetchingListStatus, updateListMusics } from '@/core/list'
+import { addListMusics, getListMusics, removeListMusics, removeUserList, setFetchingListStatus, updateListMusics, updateUserListPosition } from '@/core/list'
 import { confirmDialog, handleReadFile, handleSaveFile, showImportTip, toast } from '@/utils/tools'
 import syncSourceList from '@/core/syncSourceList'
 import { log } from '@/utils/log'
@@ -8,6 +8,15 @@ import { readMetadata, scanAudioFiles, type MusicMetadataFull } from '@/utils/lo
 import settingState from '@/store/setting/state'
 import BackgroundTimer from 'react-native-background-timer'
 import { type FileType } from '@/utils/fs'
+import { playList } from '@/core/player/player'
+
+/** 从第一首开始播放整个列表 */
+export const handlePlayAll = async(listId: string) => {
+  // 列表歌曲按需加载，播放前需确保已读入内存
+  const list = await getListMusics(listId)
+  if (!list.length) return
+  await playList(listId, 0)
+}
 
 export const handleRemove = (listInfo: LX.List.UserListInfo) => {
   void confirmDialog({
@@ -17,6 +26,11 @@ export const handleRemove = (listInfo: LX.List.UserListInfo) => {
     if (!isRemove) return
     void removeUserList([listInfo.id])
   })
+}
+
+/** @param position 在用户列表中的目标位置，从 0 开始 */
+export const handleUpdateListPosition = (listInfo: LX.List.UserListInfo, position: number) => {
+  void updateUserListPosition(position, [listInfo.id])
 }
 
 const readListData = async(path: string) => {

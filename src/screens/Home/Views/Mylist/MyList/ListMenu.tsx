@@ -19,8 +19,10 @@ const menuItemWidth = scaleSizeW(110)
 
 
 export interface ListMenuProps {
+  onPlayAll: (listInfo: LX.List.MyListInfo) => void
   onNew: (position: number) => void
   onRename: (listInfo: LX.List.UserListInfo) => void
+  onChangePosition: (listInfo: LX.List.UserListInfo) => void
   onSort: (listInfo: LX.List.MyListInfo) => void
   onDuplicateMusic: (listInfo: LX.List.MyListInfo) => void
   onImport: (listInfo: LX.List.MyListInfo, index: number) => void
@@ -38,8 +40,10 @@ export type {
 }
 
 export default forwardRef<ListMenuType, ListMenuProps>(({
+  onPlayAll,
   onNew,
   onRename,
+  onChangePosition,
   onSort,
   onDuplicateMusic,
   onImport,
@@ -87,15 +91,16 @@ export default forwardRef<ListMenuType, ListMenuProps>(({
     }
 
     setMenus([
+      { action: 'playAll', label: t('play_all') },
       { action: 'new', label: t('list_create') },
       { action: 'rename', disabled: !rename, label: t('list_rename') },
+      { action: 'changePosition', disabled: !rename, label: t('change_position') },
       { action: 'sort', label: t('list_sort') },
       { action: 'duplicateMusic', label: t('lists__duplicate') },
       { action: 'local_file', disabled: !local_file, label: t('list_select_local_file') },
       { action: 'sync', disabled: !sync || !local_file, label: t('list_sync') },
       { action: 'import', label: t('list_import') },
       { action: 'export', label: t('list_export') },
-      // { action: 'changePosition', label: t('change_position') },
       { action: 'remove', disabled: !remove, label: t('list_remove') },
     ])
   }
@@ -103,11 +108,17 @@ export default forwardRef<ListMenuType, ListMenuProps>(({
   const handleMenuPress = ({ action }: typeof menus[number]) => {
     const selectInfo = selectInfoRef.current
     switch (action) {
+      case 'playAll':
+        onPlayAll(selectInfo.listInfo)
+        break
       case 'new':
         onNew(Math.max(selectInfo.index - 1, 0))
         break
       case 'rename':
         onRename(selectInfo.listInfo as LX.List.UserListInfo)
+        break
+      case 'changePosition':
+        onChangePosition(selectInfo.listInfo as LX.List.UserListInfo)
         break
       case 'sort':
         onSort(selectInfo.listInfo)
@@ -124,9 +135,6 @@ export default forwardRef<ListMenuType, ListMenuProps>(({
       case 'sync':
         onSync(selectInfo.listInfo as LX.List.UserListInfo)
         break
-        // case 'changePosition':
-
-        //   break
       case 'local_file':
         onSelectLocalFile(selectInfo.listInfo, selectInfo.index)
         break

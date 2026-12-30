@@ -64,6 +64,7 @@
   "list_add_title_first_add": "添加",
   "list_add_title_first_move": "移动",
   "list_add_title_last": "到...",
+  "list_change_position_title": "将「{name}」调整到第几位？（1 - {num}，不含试听列表和我的收藏）",
   "list_create": "新建列表",
   "list_create_input_placeholder": "你想起啥名...",
   "list_duplicate_tip": "已存在同名列表，是否继续创建？",

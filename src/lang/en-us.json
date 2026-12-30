@@ -64,6 +64,7 @@
   "list_add_title_first_add": "Add",
   "list_add_title_first_move": "Move",
   "list_add_title_last": "to...",
+  "list_change_position_title": "Move \"{name}\" to position (1 - {num}, excluding the two built-in lists)",
   "list_create": "Create List",
   "list_create_input_placeholder": "What name do you want...",
   "list_duplicate_tip": "A list with the same name already exists. Do you want to continue creating it?",

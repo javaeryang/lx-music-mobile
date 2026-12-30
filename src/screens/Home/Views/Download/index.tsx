@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { createStyle } from '@/utils/tools'
 import { event, state } from '@/store/offline'
 import { getOfflineItems, getOfflineStats } from '@/core/offline'
+import MusicMultiAddModal, { type MusicMultiAddModalType } from '@/components/MusicMultiAddModal'
 import Header from './Header'
 import List from './List'
 import { type OfflineRow } from './ListItem'
@@ -28,6 +29,7 @@ const buildRows = (): OfflineRow[] => {
 }
 
 export default () => {
+  const musicMultiAddModalRef = useRef<MusicMultiAddModalType>(null)
   const [rows, setRows] = useState<OfflineRow[]>(buildRows)
   const [stats, setStats] = useState<LX.Offline.Stats>(getOfflineStats)
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false)
@@ -100,6 +102,11 @@ export default () => {
     exitSelectMode()
   }, [selectedList, exitSelectMode])
 
+  const handleAddToSelected = useCallback(() => {
+    if (!selectedList.length) return
+    musicMultiAddModalRef.current?.show({ selectedList, listId: '', isMove: false })
+  }, [selectedList])
+
   const handleRemoveSelected = useCallback(() => {
     void handleRemoveMulti(selectedList).then(isRemoved => {
       if (isRemoved) exitSelectMode()
@@ -140,12 +147,14 @@ export default () => {
                 isSelectAll={isSelectAll}
                 onSelectAll={handleSelectAll}
                 onPlayLater={handlePlayLaterSelected}
+                onAddTo={handleAddToSelected}
                 onRemove={handleRemoveSelected}
                 onExit={exitSelectMode}
               />
             )
           : null
       }
+      <MusicMultiAddModal ref={musicMultiAddModalRef} onAdded={exitSelectMode} />
     </View>
   )
 }

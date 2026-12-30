@@ -4,7 +4,8 @@ import ListMenu, { type ListMenuType } from './ListMenu'
 import ListNameEdit, { type ListNameEditType } from './ListNameEdit'
 import List from './List'
 import ListImportExport, { type ListImportExportType } from './ListImportExport'
-import { handleRemove, handleSync } from './listAction'
+import ListPositionModal, { type ListPositionModalType } from './ListPositionModal'
+import { handlePlayAll, handleRemove, handleSync, handleUpdateListPosition } from './listAction'
 import ListMusicSort, { type ListMusicSortType } from './ListMusicSort'
 import DuplicateMusic, { type DuplicateMusicType } from './DuplicateMusic'
 
@@ -13,6 +14,7 @@ export default () => {
   const [visible, setVisible] = useState(false)
   const listMenuRef = useRef<ListMenuType>(null)
   const listNameEditRef = useRef<ListNameEditType>(null)
+  const listPositionModalRef = useRef<ListPositionModalType>(null)
   const listMusicSortRef = useRef<ListMusicSortType>(null)
   const duplicateMusicRef = useRef<DuplicateMusicType>(null)
   const listImportExportRef = useRef<ListImportExportType>(null)
@@ -39,13 +41,16 @@ export default () => {
       ? <>
           <List onShowMenu={(info, position) => listMenuRef.current?.show(info, position)} />
           <ListNameEdit ref={listNameEditRef} />
+          <ListPositionModal ref={listPositionModalRef} onUpdatePosition={handleUpdateListPosition} />
           <ListMusicSort ref={listMusicSortRef} />
           <DuplicateMusic ref={duplicateMusicRef} />
           <ListImportExport ref={listImportExportRef} />
           <ListMenu
             ref={listMenuRef}
+            onPlayAll={info => { void handlePlayAll(info.id) }}
             onNew={index => listNameEditRef.current?.showCreate(index)}
             onRename={info => listNameEditRef.current?.show(info)}
+            onChangePosition={info => listPositionModalRef.current?.show(info)}
             onSort={info => listMusicSortRef.current?.show(info)}
             onDuplicateMusic={info => duplicateMusicRef.current?.show(info)}
             onImport={(info, position) => listImportExportRef.current?.import(info, position)}

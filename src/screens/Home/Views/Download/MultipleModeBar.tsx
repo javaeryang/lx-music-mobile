@@ -8,11 +8,12 @@ import { scaleSizeH } from '@/utils/pixelRatio'
 
 export const MULTI_SELECT_BAR_HEIGHT = scaleSizeH(40)
 
-export default ({ selectedCount, isSelectAll, onSelectAll, onPlayLater, onRemove, onExit }: {
+export default ({ selectedCount, isSelectAll, onSelectAll, onPlayLater, onAddTo, onRemove, onExit }: {
   selectedCount: number
   isSelectAll: boolean
   onSelectAll: (isAll: boolean) => void
   onPlayLater: () => void
+  onAddTo: () => void
   onRemove: () => void
   onExit: () => void
 }) => {
@@ -31,6 +32,9 @@ export default ({ selectedCount, isSelectAll, onSelectAll, onPlayLater, onRemove
       </TouchableOpacity>
       <TouchableOpacity onPress={onPlayLater} style={styles.btn} disabled={!selectedCount}>
         <Text color={selectedCount ? theme['c-button-font'] : theme['c-font-label']}>{t('play_later')}</Text>
+      </TouchableOpacity>
+      <TouchableOpacity onPress={onAddTo} style={styles.btn} disabled={!selectedCount}>
+        <Text color={selectedCount ? theme['c-button-font'] : theme['c-font-label']} numberOfLines={1}>{t('add_to')}</Text>
       </TouchableOpacity>
       <TouchableOpacity onPress={onRemove} style={styles.btn} disabled={!selectedCount}>
         <Text color={selectedCount ? theme['c-primary'] : theme['c-font-label']}>
