@@ -202,6 +202,8 @@ test('startup restores saved offline queue position without loading ordinary lis
 const createDownloadActions = ({ confirm = true, playingId = null } = {}) => {
   const calls = []
   const state = { playMusicInfo: { musicInfo: playingId ? song(playingId) : null }, tempPlayList: [] }
+  const lists = { default: ['a'], love: ['a'], g1: ['a', 'b', 'c'], g2: ['c'] }
+  const hooks = {}
   const actions = load('src/screens/Home/Views/Download/listAction.ts', {
     '@/config/constant': constants,
     '@/core/player/player': { playListById() {}, resetRandomNextMusicInfo() {}, playNext: async() => { calls.push('playNext') } },
@@ -211,10 +213,19 @@ const createDownloadActions = ({ confirm = true, playingId = null } = {}) => {
       removeTempPlayList: index => state.tempPlayList.splice(index, 1),
     },
     '@/core/offline': { removeOfflineMulti: async ids => { calls.push(`remove:${[...ids].join()}`) } },
+    '@/core/list': {
+      getListMusics: async id => lists[id].map(song),
+      removeListMusics: async(id, ids) => {
+        lists[id] = lists[id].filter(m => !ids.includes(m))
+        calls.push(`list:${id}:${[...ids].join()}`)
+        hooks.onListRemove?.()
+      },
+    },
+    '@/store/list/state': { default: { userList: [{ id: 'g1' }, { id: 'g2' }] } },
     '@/store/player/state': { default: state },
     '@/utils/tools': { confirmDialog: async() => confirm },
   }, { i18n: { t: key => key } })
-  return { actions, state, calls }
+  return { actions, state, calls, lists, hooks }
 }
 
 test('downloaded songs are queued for play later as offline-only', () => {
@@ -229,7 +240,7 @@ test('deleting downloads drops queued copies and removes songs before skipping t
   state.tempPlayList.push({ listId: '', musicInfo: song('a') })
   assert.equal(await actions.handleRemoveMulti([song('a'), song('b')]), true)
   assert.deepEqual(state.tempPlayList.map(m => [m.listId, m.musicInfo.id]), [['download', 'c'], ['', 'a']])
-  assert.deepEqual(calls, ['remove:a,b', 'updatePlayIndex', 'playNext'])
+  assert.deepEqual(calls, ['remove:a,b', 'list:g1:a,b', 'updatePlayIndex', 'playNext'])
 })
 
 test('cancelling the delete confirmation changes nothing', async() => {
@@ -238,4 +249,62 @@ test('cancelling the delete confirmation changes nothing', async() => {
   assert.equal(await actions.handleRemoveMulti([song('a')]), false)
   assert.equal(state.tempPlayList.length, 1)
   assert.deepEqual(calls, [])
+})
+
+test('deleting downloads removes songs from every user list but keeps built-in lists', async() => {
+  const { actions, lists } = createDownloadActions()
+  await actions.handleRemove(song('a'))
+  assert.deepEqual(lists, { default: ['a'], love: ['a'], g1: ['b', 'c'], g2: ['c'] })
+})
+
+test('deleting does not skip twice when the list watcher already switched songs', async() => {
+  const { actions, state, calls, hooks } = createDownloadActions({ playingId: 'a' })
+  hooks.onListRemove = () => { state.playMusicInfo = { musicInfo: song('c') } }
+  await actions.handleRemove(song('a'))
+  assert.ok(!calls.includes('playNext'))
+})
+
+test('song download reports percentage progress, including the iOS begin requirement', async() => {
+  const progress = []
+  const added = []
+  const noop = async() => {}
+  const { downloadMusic } = load('src/core/offline.ts', {
+    '@/utils/fs': {
+      privateStorageDirectoryPath: '/data',
+      extname: () => 'mp3',
+      mkdir: noop,
+      unlink: noop,
+      moveFile: noop,
+      stat: async() => ({ size: 200 }),
+      downloadFile: (url, path, options) => {
+        // react-native-fs on iOS never emits progress without a begin callback
+        if (options.begin) {
+          for (const [contentLength, bytesWritten] of [[-1, 10], [200, 50], [200, 51], [200, 100], [200, 200]]) {
+            options.progress({ contentLength, bytesWritten })
+          }
+        }
+        return { promise: Promise.resolve({ statusCode: 200 }) }
+      },
+    },
+    './music/online': { getMusicUrl: async() => 'https://example.com/a.mp3', getLyricInfo: async() => null },
+    './music/utils': { TRY_QUALITYS_LIST: [] },
+    './music/local': {},
+    '@/utils/lrcTools': {},
+    '@/utils/data': { saveOfflineList: noop },
+    '@/store/offline': {
+      state: { list: {} },
+      action: {
+        getStatus: () => 'none',
+        startTask() {},
+        setTaskProgress: (id, value) => progress.push(value),
+        addOfflineItem: id => added.push(id),
+        removeTask: () => assert.fail('download should succeed'),
+      },
+    },
+    '@/utils/tools': { toast() {} },
+    '@/utils/log': { log: { error(err) { throw err } } },
+  }, { lx: { qualityList: {} }, i18n: { t: key => key } })
+  await downloadMusic({ ...song('a'), meta: { _qualitys: {} } })
+  assert.deepEqual(progress, [25, 50, 99])
+  assert.deepEqual(added, ['a'])
 })

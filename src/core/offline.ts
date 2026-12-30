@@ -159,8 +159,11 @@ export const downloadMusic = async(musicInfo: LX.Music.MusicInfoOnline) => {
     let prevProgress = -1
     const { promise } = downloadFile(resolved.url, tempPath, {
       progressDivider: 1,
+      // iOS 端仅在注册了 begin 时才会记录状态码，缺少它 progress 永远不会触发
+      begin() {},
       progress({ contentLength, bytesWritten }) {
-        if (!contentLength) return
+        // 服务器未返回文件大小时为 -1，无法计算百分比
+        if (contentLength <= 0) return
         const progress = Math.min(99, Math.floor(bytesWritten / contentLength * 100))
         if (progress == prevProgress) return
         prevProgress = progress
